@@ -1,0 +1,8 @@
+services:
+  motogpzero:
+    build: .
+    ports:
+      - "3001:3001"
+    environment:
+      - MOTOGP_API_BASE_URL=https://api.motogp.pulselive.com/motogp/v1
+    restart: unless-stopped

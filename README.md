@@ -1,36 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MotoGPZero
 
-## Getting Started
+Real-time MotoGP race visualization dashboard with live timing, track map, and rider positions.
 
-First, run the development server:
+![Dashboard](ui-dashboard.png)
+
+## Features
+
+- **Timing Tower** — live leaderboard with rider photos, team colors, gap/interval toggle, and lap time highlighting
+- **Track Map** — 2D canvas rendering of circuit outlines (via OpenStreetMap) with animated rider dots, zoom/pan, and fullscreen
+- **Replay Engine** — scrub through completed races with play/pause, speed control (1x–10x), and animated rider positions
+- **Rider Detail Panel** — telemetry view with position, gap, best lap, speeds, race time, and championship stats
+- **Race Control Feed** — scrolling log of session events (flags, penalties, session status)
+- **Championship Standings** — current points table with wins and podiums
+- **Session Picker** — browse seasons (2020+), events, and sessions across MotoGP, Moto2, and Moto3
+- **Official Broadcast Colors** — team colors sourced from the MotoGP live timing feed
+
+## Tech Stack
+
+| Layer | Technology |
+|-------|-----------|
+| Framework | Next.js 15 (App Router) |
+| Language | TypeScript |
+| Styling | Tailwind CSS 4 |
+| Track Renderer | HTML Canvas (2D) |
+| State | Zustand |
+| Data Fetching | SWR + custom polling hooks |
+| Deployment | Docker (self-hosted, port 3001) |
+
+## Quick Start
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000), pick a season/event/session, and explore.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Docker
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+docker compose up --build
+```
 
-## Learn More
+Runs on port 3001.
 
-To learn more about Next.js, take a look at the following resources:
+## Data Source
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+All data comes from the MotoGP Pulselive API, proxied through Next.js API routes at `/api/motogp/[...endpoint]`. No authentication required.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Full Specification
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See [SPECS.md](SPECS.md) for the complete technical specification including API endpoints, data types, UI layout, color palette, and implementation phases.
