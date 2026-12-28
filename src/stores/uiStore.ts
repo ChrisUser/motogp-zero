@@ -8,6 +8,8 @@ interface UiState {
   labelsVisible: boolean;
   pickerOpen: boolean;
   helpOpen: boolean;
+  /** Session whose result the viewer chose to see during its replay */
+  revealedSession: string | null;
 
   selectRider: (number: number | null) => void;
   compareWith: (number: number | null) => void;
@@ -15,6 +17,7 @@ interface UiState {
   toggleLabels: () => void;
   setPickerOpen: (open: boolean) => void;
   setHelpOpen: (open: boolean) => void;
+  revealResult: (sessionId: string) => void;
 }
 
 export const useUiStore = create<UiState>()((set) => ({
@@ -24,6 +27,7 @@ export const useUiStore = create<UiState>()((set) => ({
   labelsVisible: true,
   pickerOpen: false,
   helpOpen: false,
+  revealedSession: null,
 
   selectRider: (number) =>
     set((s) => ({
@@ -35,4 +39,5 @@ export const useUiStore = create<UiState>()((set) => ({
   toggleLabels: () => set((s) => ({ labelsVisible: !s.labelsVisible })),
   setPickerOpen: (pickerOpen) => set({ pickerOpen }),
   setHelpOpen: (helpOpen) => set({ helpOpen }),
+  revealResult: (revealedSession) => set({ revealedSession }),
 }));
