@@ -1,6 +1,6 @@
 # MotoGPZero - Live MotoGP Race Dashboard
 
-> A real-time MotoGP race visualization dashboard that displays live timing, rider positions on track, telemetry, and race events during Grand Prix weekends.
+> A real-time MotoGP race visualization dashboard that shows results, standings and live timing, records laps live, and replays the races it has recorded during Grand Prix weekends.
 
 ## Reference Projects
 
@@ -18,13 +18,14 @@
 
 | Layer | Technology | Why |
 |-------|-----------|-----|
-| **Framework** | Next.js 15 (App Router) | SSR, file-based routing, API routes for proxy |
+| **Framework** | Next.js 16 (App Router) | SSR, file-based routing, API routes for proxy |
 | **Language** | TypeScript | Type safety for complex data models |
 | **Styling** | Tailwind CSS 4 | Rapid dark-theme styling, responsive |
 | **Track Renderer** | HTML Canvas (2D) | High-perf rendering of 25 riders at real-time updates |
 | **State Management** | Zustand | Lightweight, perfect for real-time streams |
-| **Data Fetching** | SWR + custom polling hooks | Auto-refresh, stale-while-revalidate |
-| **Package Manager** | npm (via npx) | Available on the system |
+| **Data Fetching** | fetch through the app's own proxy, plus one polling hook for live timing | No extra dependency |
+| **Storage** | One JSON file per recorded session | No database needed |
+| **Package Manager** | npm | Node 24 |
 | **Deployment** | Docker (self-host) | Full control, no cold starts |
 
 ---
@@ -44,10 +45,10 @@ Free, no authentication required. Undocumented but well-structured JSON API powe
 | `GET /results/categories?seasonUuid=X` | MotoGP, Moto2, Moto3 category UUIDs | Category filter |
 | `GET /results/sessions?eventUuid=X&categoryUuid=X` | FP, Q, SPR, RAC sessions per event | Session selector |
 | `GET /results/session/{id}/classification?test=false` | Full results: position, rider, team, time, gap, avg speed, points | Timing tower, results |
-| `GET /results/standings?seasonUuid=X&categoryUuid=X` | Championship standings with points, wins, podiums | Standings view |
+| `GET /motogp/v2/results/world-standings?season=X&category=X&type=rider\|team\|constructor` | Championship standings (the v1 endpoint answers 410) | Standings view |
+| `GET /results/sessions/{id}` | One session with its event, category and document links | Deep links |
 | `GET /timing-gateway/livetiming-lite` | Live timing: positions, lap times, gaps, pit status, team colors | Live timing tower |
-| `GET /riders?category=X` | All riders with team, constructor, profile pics | Rider cards |
-| `GET /riders/{uuid}` | Full rider detail: bio, stats, photos | Rider hover cards |
+| `GET /riders` | Next season's riders | Photos only, matched on `riders_api_uuid` |
 | `GET /results/event/{id}/category/{id}/grid` | Starting grid positions | Grid overlay |
 
 ### Image CDN
@@ -62,168 +63,59 @@ Free, no authentication required. Undocumented but well-structured JSON API powe
 
 ### Live Timing Data Fields
 
-From `/timing-gateway/livetiming-lite`:
-- `rider_number`, `rider_name`, `rider_surname`, `rider_nation`
-- `pos` — current position (1-25)
-- `lap_time` — current/last lap time
-- `last_lap_time` — previous lap time
-- `gap_first` — gap to leader
-- `gap_prev` — gap to rider ahead
-- `num_lap` — current lap number
-- `team_name`, `bike_name`
-- `on_pit` — boolean, rider in pit
-- `color`, `text_color` — team colors (hex)
-- Session: `num_laps`, `session_status_id`, `remaining`
+From `/timing-gateway/livetiming-lite`, an object `{ head, rider }`:
+- `head`: `category`, `event_shortname`, `session_shortname`, `session_status_id` (`F` = finished), `num_laps`, `remaining`. The feed keeps the last session on air, so it is used only when these match the open session.
+- `rider`: riders keyed by order. `rider_number` is a string, colours have no `#`, lap times read `1'29.271`.
+- `last_lap` and `last_lap_time` are the latest completed lap. `num_lap` and `lap_time` are the best lap and its number.
+
+### Lap recorder
+
+`src/instrumentation.ts` starts one recorder per server process (`src/lib/server/recorder.ts`). Rules, in `src/lib/laps.ts`:
+- A lap is measured when `last_lap` or `last_lap_time` changes. If the count jumps, the laps in between are stored with an unknown time.
+- A lap counts as a pit lap when `on_pit` was seen at any point of it.
+- When most riders' counts drop, the race was started again: recording starts over.
+- The feed is matched to the results session by event short name, category and session name. Until that succeeds, laps are kept in memory.
+- After a restart of the app, recording resumes from the file on disk.
+- Polling: 60 s idle, 3 s during a session, longer after errors.
+
+`/api/laps/{session id}` returns the recording, or `null`.
 
 ### Polling Strategy
 
 The Pulselive API has no documented rate limits, but we should be respectful:
 
 ```
-Every 5s:
-  - /timing-gateway/livetiming-lite   (live timing — primary data)
+Every 5s, only around the scheduled time of the open session and while the tab is visible:
+  - /timing-gateway/livetiming-lite
+  - /api/laps/{session}
 
-Every 30s:
-  - /results/session/{id}/classification  (updated classification)
-
-Every 60s:
-  - Weather data (if available from session metadata)
-
-On session change only:
-  - /results/events, /results/sessions, /riders
-  - Track map data (circuit coordinates)
+Once per session:
+  - everything else
 ```
 
 ### Data Proxy
 
 All requests go through Next.js API routes:
-- `/api/motogp/[...endpoint]` → proxies to `api.motogp.pulselive.com`
-- Caching: static data (seasons, events, riders) cached 5min; live timing cached 1s
-- No CORS issues through server-side proxy
+- `/api/motogp/[...endpoint]`: only the endpoints above, with validated parameters (`src/lib/server/allowlist.ts`)
+- `/api/laps/[session]`: laps recorded by this server
+- Upstream requests have timeouts, retries on network errors, and a bounded in-memory cache shared by all visitors. During an outage, expired answers are served for up to a day, except live timing
 
 ---
 
 ## UI Layout
 
-```
-+-------------------------------------------------------------------+
-|  MotoGPZero          [Event: Mugello] [Session: Race]     [LIVE]  |
-+-------------------------------------------------------------------+
-|                          |                                        |
-|   TIMING TOWER           |         TRACK MAP                     |
-|                          |                                        |
-|   P1  MM93  1:46.234     |     +--------------------------+      |
-|   P1  JM36  +0.456       |     |                          |      |
-|   P3  FB63  +1.234       |     |    [rider dots moving    |      |
-|   P4  PA42  +2.567       |     |     on track outline]    |      |
-|   P5  MB33  +3.891       |     |                          |      |
-|   P6  JZ5   +5.123       |     +--------------------------+      |
-|   ...                    |                                        |
-|   P25 ...   +1 LAP       |   SELECTED RIDER DETAIL               |
-|                          |   Lap: 1:46.234  Gap: +0.456          |
-|                          |   Team: Ducati  Bike: Desmosedici      |
-+--------------------------+----------------------------------------+
-|                                                                   |
-|  RACE CONTROL        | CHAMPIONSHIP STANDINGS  | WEATHER          |
-|  > Red Flag          | 1. MM93 - 231 pts       | Air: 28°C       |
-|  > Track clear       | 2. FB63 - 198 pts       | Track: 42°C     |
-|  > Session started   | 3. JM36 - 187 pts       | Humidity: 45%   |
-+-------------------------------------------------------------------+
-```
-
-### Responsive Breakpoints
-
-| Breakpoint | Layout |
-|-----------|--------|
-| `>= 1440px` (Desktop XL) | Full 2-column layout as above |
-| `>= 1024px` (Desktop) | 2-column, smaller track map |
-| `>= 768px` (Tablet) | Stacked: timing tower, then track map, then panels |
-| `< 768px` (Mobile) | Single column, tabbed navigation |
+From 1024px: timing on the left; on the right the track map with the replay bar, the selected rider, then analysis next to the standings. Analysis offers lap chart, lap times and key moments for recorded sessions, race facts and grid to finish for other races. Below 1024px the same panels sit behind four tabs: Timing, Track, Analysis, Standings.
 
 ---
 
-## Feature Specifications
+## Behaviour
 
-### 1. Timing Tower (Left Panel)
-
-The core MotoGP experience — a live leaderboard showing all 25 riders.
-
-**Per rider row:**
-| Element | Source | Details |
-|---------|--------|---------|
-| Position | live timing `pos` | P1-P25, animate position swaps |
-| Rider number | live timing `rider_number` | #93, #36, etc. |
-| Rider name | live timing `rider_surname` | 3-letter code or surname |
-| Team color bar | live timing `color` | Left border = team hex color |
-| Gap | live timing `gap_first` / `gap_prev` | Toggle between gap-to-leader and interval |
-| Last lap time | live timing `last_lap_time` | Color: purple = best, green = PB, yellow = normal |
-| Pit status | live timing `on_pit` | Pit lane indicator icon |
-
-**Interactions:**
-- Click a rider row to select them (highlights on track, shows detail)
-- Smooth CSS transitions on position changes (rows slide up/down)
-
-### 2. Track Map (Right Panel, Top)
-
-A 2D overhead view of the circuit with animated rider positions.
-
-**Track outline:**
-- Primary: OpenStreetMap Overpass API for circuit coordinates (GeoJSON)
-- Fallback: pre-built SVG outlines from Wikimedia Commons
-- Cache per circuit
-
-**Rider dots:**
-- 25 colored circles, each = one rider
-- Color = team color from live timing
-- Rider number label next to dot
-- Rider profile photo clipped inside dot
-- Position interpolated from lap timing data
-
-**Map controls:**
-- Zoom in/out (scroll wheel, 0.5x to 10x)
-- Pan (click-drag) with clamping
-- Reset view, toggle labels, fullscreen
-
-### 3. Rider Detail Panel (Right Panel, Bottom)
-
-Shows details for the selected rider.
-
-**Display:**
-- Rider headshot, full name, number
-- Team name, bike manufacturer
-- Current lap time, best lap, gap to leader
-- Lap count, pit status
-- Season stats: championship position, total points, wins, podiums
-
-### 4. Race Control Feed (Bottom Left)
-
-A scrolling log of session events.
-
-**Message types:**
-- Red Flag, Yellow Flag, Green Flag
-- Track limits warnings
-- Penalties, ride-throughs, long lap penalties
-- Session start/end
-- Rain declaration
-
-### 5. Championship Standings (Bottom Center)
-
-Current championship table.
-
-**Display:**
-- Top 10 riders with position, name, points, wins
-- Updated per race
-- Highlight currently selected rider
-
-### 6. Weather Widget (Bottom Right / Track Overlay)
-
-Current track conditions.
-
-**Display:**
-- Air temperature, track temperature
-- Humidity, rainfall status
-- Wind speed and direction
-- Conditions icon (sun/cloud/rain)
+- **Replay** (`src/lib/replay.ts`): each rider is a series of (time, laps) points, one per recorded lap. Order, gaps and intervals at any moment come from comparing those series. A missed lap is placed by the moment the next one was seen. Riders stop at their last lap when they retire.
+- **Estimate**: with less than 80% of the laps recorded, riders run at constant pace from the grid to their published result. The app labels it, rounds the gaps, and shows no lap times.
+- **No spoilers**: while replaying, results, records and standings are covered until the finish.
+- **Map, outside the replay**: riders are spaced by their gap to the leader, who sits on the finish line. Shown for races only.
+- **Key moments** replace a race control feed, which has no public source.
+- **Selection** is shared by table, map, standings and charts.
 
 ---
 
@@ -237,17 +129,14 @@ Surface:           #141420 (card backgrounds)
 Surface elevated:  #1e1e2e (hover states, selected items)
 Border:            #2a2a3a (subtle dividers)
 Text primary:      #f0f0f5 (high contrast white)
-Text secondary:    #9999aa (muted labels)
-Accent:            #ff0000 (MotoGP red)
-Accent secondary:  #ff6600 (MotoGP orange)
+Text secondary:    #a3a3b5 (muted labels)
+Accent:            #ff4b4b on text, #d40000 behind white text
+Comparison:        #3987e5 and #d95926
 
 Lap time colors:
-  Purple (overall best):  #a855f7
-  Green (personal best):  #22c55e
-  Yellow (normal):        #eab308
-  Red (slow/penalty):     #ef4444
+  Purple (overall best):  #c084fc
 
-Team colors: sourced dynamically from live timing (color field)
+Team colors: src/lib/teams.ts, or the live feed. Markers only, never text
 ```
 
 ### Typography
@@ -258,315 +147,17 @@ Body:         Inter (sans-serif), regular
 Timing/Data:  JetBrains Mono (monospace) — all numerical/timing data
 ```
 
-### Animations
+Smallest text: 11px in the interface, 10px for numbers inside map markers.
 
-- Position swap: 300ms ease-in-out CSS transform
-- Rider dots on track: 100ms time-based interpolation between updates
-- New race control message: 200ms slide-in
-- Live indicator: pulsing green dot
-- Respect `prefers-reduced-motion`
+Motion is limited to the replay itself and state changes, and respects `prefers-reduced-motion`.
 
 ---
 
-## Data Types
+## Track Outlines
 
-```typescript
-// Season
-interface Season {
-  id: string;       // UUID
-  name: string;     // "2026"
-  year: number;
-  current: boolean;
-}
+`src/data/tracks.json` is generated by `scripts/build-tracks.mjs`: OpenStreetMap raceway segments are stitched into the closed loop whose length matches the official one (all within 1.3%). Direction follows from the official left and right corner counts. The finish line is an OpenStreetMap node or is read off the official diagram; Termas and Buddh are unverified.
 
-// Event (Grand Prix)
-interface Event {
-  id: string;       // UUID
-  name: string;     // "Gran Premio d'Italia Oakley"
-  short_name: string;
-  circuit: {
-    id: string;
-    name: string;
-    place: string;
-    nation: string;
-  };
-  country: {
-    iso: string;
-    name: string;
-  };
-  date_start: string;
-  date_end: string;
-  status: string;   // "FINISHED", "UPCOMING", etc.
-}
-
-// Category
-interface Category {
-  id: string;       // UUID
-  name: string;     // "MotoGP", "Moto2", "Moto3"
-}
-
-// Session
-interface Session {
-  id: string;       // UUID
-  type: string;     // "FP1", "FP2", "Q1", "Q2", "SPR", "RAC"
-  number: number;
-  status: string;   // "OFFICIAL", "LIVE", etc.
-  date: string;
-  condition: {
-    air_temperature: number;
-    track_temperature: number;
-    humidity: number;
-    track_condition: string;  // "Dry", "Wet"
-    weather: string;          // "Sunny", "Cloudy", "Rain"
-  };
-}
-
-// Classification (race results per rider)
-interface Classification {
-  position: number;
-  rider: {
-    id: string;
-    full_name: string;
-    number: number;
-    country: { iso: string; name: string };
-  };
-  team: {
-    id: string;
-    name: string;
-  };
-  constructor: {
-    id: string;
-    name: string;   // "Ducati", "Honda", "Yamaha", etc.
-  };
-  time: string;        // "42:15.432" or null
-  gap: {
-    first: string;     // "+1.234" or "1 LAP"
-    prev: string;
-  };
-  average_speed: number;
-  status: string;      // "CLASSIFIED", "NOT_CLASSIFIED", "NOT_FINISHED"
-  total_laps: number;
-  points: number;
-}
-
-// Live Timing Entry
-interface LiveTimingEntry {
-  rider_number: number;
-  rider_name: string;
-  rider_surname: string;
-  rider_nation: string;
-  pos: number;
-  lap_time: string;
-  last_lap_time: string;
-  gap_first: string;
-  gap_prev: string;
-  num_lap: number;
-  team_name: string;
-  bike_name: string;
-  on_pit: boolean;
-  color: string;       // team hex color
-  text_color: string;  // text color for team
-}
-
-// Rider (full detail)
-interface Rider {
-  id: string;
-  name: string;
-  surname: string;
-  nickname: string;
-  number: number;
-  country: {
-    iso: string;
-    name: string;
-  };
-  birth_date: string;
-  birth_city: string;
-  height: number;      // cm
-  weight: number;      // kg
-  team: {
-    id: string;
-    name: string;
-    color: string;
-  };
-  constructor: {
-    id: string;
-    name: string;
-  };
-  profile_picture: string;  // CDN URL
-  career_stats: {
-    championships: number;
-    wins: number;
-    podiums: number;
-    poles: number;
-    fastest_laps: number;
-  };
-}
-
-// Championship Standing
-interface Standing {
-  position: number;
-  rider: {
-    id: string;
-    full_name: string;
-    number: number;
-    country: { iso: string };
-  };
-  team: {
-    id: string;
-    name: string;
-  };
-  constructor: {
-    id: string;
-    name: string;
-  };
-  points: number;
-  wins: number;
-  podiums: number;
-}
-```
-
----
-
-## Track Map Data Sources
-
-### Primary: OpenStreetMap Overpass API
-
-**Endpoint:** `https://overpass-api.de/api/interpreter`
-
-**Query template:**
-```
-[out:json];
-way["highway"="raceway"](around:3000,{lat},{lon});
-out geom;
-```
-
-Returns GeoJSON-like lat/lon coordinate arrays for the track outline.
-
-**Circuit coordinates** (for Overpass queries):
-
-| Circuit | Lat | Lon |
-|---------|-----|-----|
-| Mugello | 43.9975 | 11.3714 |
-| Catalunya | 41.5700 | 2.2611 |
-| Sachsenring | 50.7911 | 12.6872 |
-| Assen | 52.9619 | 6.5228 |
-| Silverstone | 52.0786 | -1.0169 |
-| Red Bull Ring | 47.2197 | 14.7647 |
-| Misano | 43.9616 | 12.6849 |
-| Sepang | 2.7603 | 101.7383 |
-| Motegi | 36.5322 | 140.2272 |
-| Phillip Island | -38.4994 | 145.2319 |
-| Valencia | 39.4873 | -0.6312 |
-| Losail | 25.4876 | 51.4523 |
-| COTA | 30.1328 | -97.6411 |
-| Le Mans | 47.9567 | 0.2074 |
-| Jerez | 36.7083 | -6.0344 |
-| Portimao | 37.2289 | -8.6267 |
-| Mandalika | -8.8958 | 116.3339 |
-| Buriram | 14.9508 | 103.0856 |
-| Aragon | 40.9822 | -0.3456 |
-
-### Fallback: Wikimedia Commons SVGs
-
-Category: `Maps of Grand Prix motorcycle racing circuits`
-
----
-
-## Project Structure
-
-```
-motogpZero/
-  Dockerfile
-  docker-compose.yml
-  src/
-    app/
-      layout.tsx
-      page.tsx
-      api/
-        motogp/
-          [...endpoint]/
-            route.ts          # Proxy to Pulselive API
-        tracks/
-          [circuit]/
-            route.ts          # Proxy for OpenStreetMap Overpass
-    components/
-      timing-tower/
-        TimingTower.tsx
-        RiderRow.tsx
-      track-map/
-        TrackMap.tsx
-        trackRenderer.ts
-      rider-detail/
-        RiderDetailPanel.tsx
-      race-control/
-        RaceControlFeed.tsx
-      standings/
-        ChampionshipStandings.tsx
-      weather/
-        WeatherWidget.tsx
-      session/
-        SessionPickerModal.tsx
-    hooks/
-      useLiveData.ts
-      useLiveTiming.ts
-    stores/
-      raceStore.ts
-      sessionStore.ts
-      uiStore.ts
-    lib/
-      motogp.ts             # Pulselive API client
-      constants.ts
-      trackUtils.ts
-      formatters.ts
-    types/
-      motogp.ts
-  public/
-  tailwind.config.ts
-  next.config.ts
-  package.json
-  tsconfig.json
-```
-
----
-
-## Implementation Phases
-
-### Phase 1 - Foundation
-- Project scaffolding (Next.js + TypeScript + Tailwind)
-- TypeScript type definitions for all MotoGP data models
-- Pulselive API client library
-- API proxy route with caching
-- Zustand stores
-- Dashboard layout shell
-- Session/event picker modal
-
-### Phase 2 - Timing Tower
-- Live timing data fetching
-- Rider data with profile photos
-- Position + gap display
-- Lap times with sector colors
-- Animated position swaps
-- Rider selection interaction
-
-### Phase 3 - Track Map
-- OpenStreetMap track outline fetching
-- Canvas rendering with rotation/scaling
-- Rider dot rendering with team colors + photos
-- Position interpolation from lap timing
-- Zoom/pan controls + fullscreen
-
-### Phase 4 - Live Panels
-- Rider detail panel (selected rider stats)
-- Race control message feed
-- Championship standings table
-- Weather widget (compact overlay + full panel)
-
-### Phase 5 - Replay & Polish
-- Replay engine for completed sessions (same approach as FormulaZero)
-- Loading states and error handling
-- Responsive layout (tablet + mobile tabs)
-- Keyboard shortcuts
-- Sound notifications for critical events
+Types live in `src/types/motogp.ts`.
 
 ---
 
@@ -577,10 +168,11 @@ motogpZero/
 | Data API | OpenF1 (3 req/s limit) | Pulselive (no documented limit) |
 | Grid size | 20 cars | 25 riders |
 | Live timing | Per-endpoint polling | Single live timing endpoint |
+| Lap times | API | Recorded from live timing |
 | Categories | F1 only | MotoGP, Moto2, Moto3 |
 | Tire data | Compound + age | Not available in API |
-| Telemetry | Speed, gear, throttle, brake, DRS | Not available (no onboard data) |
-| Track maps | MultiViewer API | OpenStreetMap + Wikimedia |
+| Telemetry | Speed, gear, throttle, brake | Not available (no onboard data) |
+| Track maps | MultiViewer API | OpenStreetMap, bundled |
 | Team radio | Audio clips via API | Not available |
 | Pit stops | Dedicated endpoint | `on_pit` boolean in live timing |
 | Championship | Separate standings endpoint | Built into API |

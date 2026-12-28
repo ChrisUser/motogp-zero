@@ -1,18 +1,22 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: dark;
   --background: #0a0a14;
   --surface: #141420;
   --surface-elevated: #1e1e2e;
   --border: #2a2a3a;
   --text-primary: #f0f0f5;
-  --text-secondary: #9999aa;
-  --accent: #ff0000;
-  --accent-secondary: #ff6600;
-  --lap-purple: #a855f7;
-  --lap-green: #22c55e;
+  --text-secondary: #a3a3b5;
+  --accent: #ff4b4b;
+  --accent-fill: #d40000;
+  --lap-purple: #c084fc;
+  --lap-green: #4ade80;
   --lap-yellow: #eab308;
-  --lap-red: #ef4444;
+  --warning: #ff8a3d;
+  /* Two-rider comparison, checked for contrast and colour blindness on --background */
+  --series-1: #3987e5;
+  --series-2: #d95926;
 }
 
 @theme inline {
@@ -23,16 +27,95 @@
   --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);
   --color-accent: var(--accent);
-  --color-accent-secondary: var(--accent-secondary);
+  --color-accent-fill: var(--accent-fill);
   --color-lap-purple: var(--lap-purple);
   --color-lap-green: var(--lap-green);
   --color-lap-yellow: var(--lap-yellow);
-  --color-lap-red: var(--lap-red);
+  --color-warning: var(--warning);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
   --font-sans: var(--font-inter);
   --font-mono: var(--font-jetbrains-mono);
 }
 
-body {
-  background: var(--background);
-  color: var(--text-primary);
+@layer base {
+  body {
+    background: var(--background);
+    color: var(--text-primary);
+  }
+  button,
+  select,
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--accent-fill);
+    color: #fff;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #45455c transparent;
+  }
+}
+
+/* Full-width lists clip an outer ring: draw it inside */
+.focus-inset:focus-visible {
+  outline-offset: -2px;
+}
+
+.scrubber {
+  appearance: none;
+  background: transparent;
+  height: 24px;
+}
+.scrubber::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent-fill) var(--progress), #3a3a4e var(--progress));
+}
+.scrubber::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: #3a3a4e;
+}
+.scrubber::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent-fill);
+}
+.scrubber::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--text-primary);
+}
+.scrubber::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text-primary);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.75);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

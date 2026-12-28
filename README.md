@@ -1,53 +1,72 @@
 # MotoGPZero
 
-Real-time MotoGP race visualization dashboard with live timing, track map, and rider positions.
+MotoGP, Moto2 and Moto3 results, standings and race replays on a map of the circuit. It records laps live from the public timing feed, so every race it has followed can be replayed as it really went.
 
 ![Dashboard](ui-dashboard.png)
 
 ## Features
 
-- **Timing Tower** — live leaderboard with rider photos, team colors, gap/interval toggle, and lap time highlighting
-- **Track Map** — 2D canvas rendering of circuit outlines (via OpenStreetMap) with animated rider dots, zoom/pan, and fullscreen
-- **Replay Engine** — scrub through completed races with play/pause, speed control (1x–10x), and animated rider positions
-- **Rider Detail Panel** — telemetry view with position, gap, best lap, speeds, race time, and championship stats
-- **Race Control Feed** — scrolling log of session events (flags, penalties, session status)
-- **Championship Standings** — current points table with wins and podiums
-- **Session Picker** — browse seasons (2020+), events, and sessions across MotoGP, Moto2, and Moto3
-- **Official Broadcast Colors** — team colors sourced from the MotoGP live timing feed
+- **Live timing**: order, gaps, last laps and pit stops while a session runs
+- **Recorder**: runs in the server and stores the laps of every live session, with no browser open
+- **Replay**: recorded races play back from the measured laps, with overtakes and gaps, at 1× to 20×. Other races play a clearly marked estimate
+- **Track map**: zoom, pan, full screen; select a rider from the map
+- **Lap chart, lap times, key moments**: for recorded sessions, with a two-rider comparison as a chart or a table
+- **Race facts and grid to finish**: for every race, from the published results
+- **Rider details**: result, best lap where known, average or top speed, championship position
+- **Standings**: riders, teams, constructors
+- **Links**: `/?session=<id>` opens a session directly
 
-## Tech Stack
+Keyboard: `Space` play or pause, `↑` `↓` rider, `1`–`0` rider by position, `G` gap or interval, `L` names, `?` help.
 
-| Layer | Technology |
-|-------|-----------|
-| Framework | Next.js 15 (App Router) |
-| Language | TypeScript |
-| Styling | Tailwind CSS 4 |
-| Track Renderer | HTML Canvas (2D) |
-| State | Zustand |
-| Data Fetching | SWR + custom polling hooks |
-| Deployment | Docker (self-hosted, port 3001) |
+## Run it
 
-## Quick Start
+Needs Node 20.19 or later; 24 is recommended (`nvm use` reads `.nvmrc`).
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), pick a season/event/session, and explore.
+Open [http://localhost:3001](http://localhost:3001). With Docker: `docker compose up --build`, same address.
 
-### Docker
+| Command | What it does |
+|---------|--------------|
+| `npm run dev` / `build` / `start` | Development server, production build, production server (port 3001) |
+| `npm run lint` / `typecheck` / `test` | ESLint, TypeScript, Vitest |
+| `npm run tracks` | Rebuild `src/data/tracks.json` from OpenStreetMap |
 
-```bash
-docker compose up --build
-```
+| Variable | Default | |
+|----------|---------|--|
+| `MOTOGP_API_BASE_URL` | the public MotoGP API | Must end in `/v1` |
+| `RECORD_LIVE` | on | `off` disables the recorder |
+| `DATA_DIR` | `./data` | Where recorded laps are kept, one small JSON file per session |
 
-Runs on port 3001.
+Docker Compose keeps recordings in the `laps` volume.
 
-## Data Source
+## Recording races
 
-All data comes from the MotoGP Pulselive API, proxied through Next.js API routes at `/api/motogp/[...endpoint]`. No authentication required.
+Leave the server running during a race weekend. It checks the feed once a minute, and every three seconds while a session is running. If it is down for part of a race, the missing laps are shown as "not recorded" and are never made up. At least 80% of a race must be recorded for it to replay from measured laps.
 
-## Full Specification
+Races held before you started the app cannot be recorded. Run a single instance: two would record the same session twice.
 
-See [SPECS.md](SPECS.md) for the complete technical specification including API endpoints, data types, UI layout, color palette, and implementation phases.
+## Where the data comes from
+
+| Data | Source |
+|------|--------|
+| Calendar, results, grid, records, standings, live timing | MotoGP API (Pulselive), the one motogp.com uses without login. Undocumented: it can change without notice |
+| Lap times | Recorded by this app from live timing |
+| Circuit outlines | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL |
+
+The official timing PDFs are deliberately not used, because their notice forbids reproduction.
+
+### Limits worth knowing
+
+- No positions on track are published. Within a lap the replay interpolates, and during a live race the map shows gaps to the leader.
+- The estimate runs every rider at constant pace from the grid to the final result. Its overtakes are not real, and the app says so.
+- Sector times, tyres and race direction messages are not in the feed.
+- Standings are always the latest of the season, even when you open an earlier race.
+- Finish-line positions come from OpenStreetMap or from the official circuit diagrams. Those of Termas de Río Hondo and Buddh are unverified.
+
+MotoGPZero is an unofficial project, not associated with MotoGP or Dorna Sports.
+
+See [SPECS.md](SPECS.md) for the design notes.

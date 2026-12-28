@@ -4,5 +4,21 @@ services:
     ports:
       - "3001:3001"
     environment:
-      - MOTOGP_API_BASE_URL=https://api.motogp.pulselive.com/motogp/v1
+      # "off" to stop recording live sessions
+      - RECORD_LIVE=${RECORD_LIVE:-on}
+      - MOTOGP_API_BASE_URL=${MOTOGP_API_BASE_URL:-https://api.motogp.pulselive.com/motogp/v1}
     restart: unless-stopped
+    read_only: true
+    volumes:
+      - laps:/app/data
+    tmpfs:
+      - /tmp
+      # Resized rider photos, writable by the "node" user
+      - /app/.next/cache:uid=1000,gid=1000,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  laps:

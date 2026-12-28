@@ -1,72 +1,79 @@
 "use client";
 
+import { useState } from "react";
+import { categoryName, sentenceCase, sessionLabel } from "@/lib/session";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useUiStore } from "@/stores/uiStore";
-import { useRaceStore } from "@/stores/raceStore";
-import { getSessionLabel } from "@/types/motogp";
-import ReplayControls from "./ReplayControls";
+import { Icon } from "./icons";
+import { IconButton } from "./ui";
 
-export default function Header() {
-  const { currentEvent, currentSession, isLive } = useSessionStore();
-  const weather = useRaceStore((s) => s.weather);
-  const setSessionPickerOpen = useUiStore((s) => s.setSessionPickerOpen);
+function LiveBadge() {
+  const live = useSessionStore((s) => s.live);
+  const stale = useSessionStore((s) => s.liveStale);
+  if (!live) return null;
+  return (
+    <span className="flex items-center gap-2 rounded bg-surface-elevated px-2 py-1 text-xs font-semibold">
+      <span className={`size-2 rounded-full ${stale ? "bg-lap-yellow" : "animate-pulse bg-lap-green"}`} />
+      {stale ? "Reconnecting" : "Live"}
+    </span>
+  );
+}
+
+export function Header() {
+  const session = useSessionStore((s) => s.data?.session);
+  const { setPickerOpen, setHelpOpen } = useUiStore();
+  const [copied, setCopied] = useState(false);
+  const condition = session?.condition;
+  const weather = [
+    condition?.weather?.replace("-", " "),
+    condition?.track && `${condition.track} track`,
+    condition?.air && `air ${condition.air}`,
+    condition?.ground && `ground ${condition.ground}`,
+  ].filter(Boolean);
+
+  const share = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard refused (e.g. plain http): the address bar has the same link
+      window.prompt("Copy this link", window.location.href);
+    }
+  };
 
   return (
-    <header className="flex items-center justify-between h-12 px-4 bg-surface border-b border-border-subtle shrink-0">
-      <div className="flex items-center gap-3">
-        <h1 className="text-lg font-bold tracking-tight shrink-0">
-          <span className="text-accent">MotoGP</span>
-          <span className="text-text-primary">Zero</span>
-        </h1>
-
-        {currentEvent && (
-          <button
-            onClick={() => setSessionPickerOpen(true)}
-            className="flex items-center gap-2 px-3 py-1 rounded bg-surface-elevated hover:bg-border-subtle transition-colors text-sm shrink-0"
-          >
-            <span className="text-text-secondary">{currentEvent.additional_name || currentEvent.short_name}</span>
-            {currentSession && (
-              <>
-                <span className="text-border-subtle">|</span>
-                <span className="text-text-primary">
-                  {getSessionLabel(currentSession.type)}
-                </span>
-              </>
-            )}
-          </button>
-        )}
-
-        {currentSession && (
-          <div className="flex-1 min-w-0">
-            <ReplayControls />
-          </div>
-        )}
-      </div>
-
-      <div className="flex items-center gap-3 shrink-0">
-        {weather && (
-          <span className="text-xs text-text-secondary font-mono">
-            {weather.weather} · Air {weather.air}
+    <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border-subtle bg-surface px-3 py-2 lg:px-4">
+      <h1 className="text-lg font-bold tracking-tight">
+        <span className="text-accent">MotoGP</span>Zero
+      </h1>
+      <button
+        type="button"
+        onClick={() => setPickerOpen(true)}
+        className="order-last flex min-h-9 w-full min-w-0 items-center justify-between gap-3 rounded bg-surface-elevated px-3 text-sm transition-colors hover:bg-border-subtle sm:order-none sm:w-auto"
+      >
+        {session ? (
+          <span className="truncate">
+            <span className="text-text-secondary">
+              {session.event.season} {sentenceCase(session.event.name)}, {categoryName(session.category.name)}
+            </span>{" "}
+            <span className="font-semibold">{sessionLabel(session)}</span>
           </span>
+        ) : (
+          "Choose a session"
         )}
-
-        {isLive && (
-          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-accent/10 border border-accent/30">
-            <span className="w-2 h-2 rounded-full bg-lap-green animate-pulse" />
-            <span className="text-xs font-semibold text-accent uppercase tracking-wider">
-              Live
-            </span>
-          </div>
+        <Icon name="down" />
+      </button>
+      <LiveBadge />
+      <div className="ml-auto flex items-center gap-2">
+        {weather.length > 0 && (
+          <p className="hidden text-xs text-text-secondary xl:block">{weather.join(", ")}</p>
         )}
-
-        {!currentEvent && (
-          <button
-            onClick={() => setSessionPickerOpen(true)}
-            className="px-3 py-1 rounded bg-accent text-white text-sm font-medium hover:bg-accent/80 transition-colors"
-          >
-            Select Session
-          </button>
-        )}
+        <span role="status" className="text-xs text-text-secondary">{copied && "Link copied"}</span>
+        {session && <IconButton icon="link" label="Copy link to this session" onClick={share} />}
+        <span className="hidden lg:block">
+          <IconButton icon="help" label="Keyboard shortcuts" onClick={() => setHelpOpen(true)} />
+        </span>
       </div>
     </header>
   );

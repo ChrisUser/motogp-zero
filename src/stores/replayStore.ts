@@ -1,57 +1,41 @@
 import { create } from "zustand";
-
-export type ReplaySpeed = 1 | 2 | 5 | 10;
+import type { ReplaySpeed } from "@/lib/constants";
 
 interface ReplayState {
-  /** Whether replay mode is active */
   active: boolean;
-  /** Playing or paused */
   playing: boolean;
-  /** Current playback speed */
   speed: ReplaySpeed;
-  /** Elapsed race time in ms (from race start) */
   elapsedMs: number;
-  /** Total race duration in ms (winner's time) */
   totalMs: number;
 
-  start: (totalMs: number) => void;
-  stop: () => void;
-  play: () => void;
-  pause: () => void;
+  start: (totalMs: number, fromMs?: number) => void;
+  exit: () => void;
+  togglePlaying: () => void;
   setSpeed: (speed: ReplaySpeed) => void;
-  setElapsed: (ms: number) => void;
+  seek: (ms: number) => void;
   tick: (deltaMs: number) => void;
 }
 
-export const useReplayStore = create<ReplayState>()((set, get) => ({
+export const useReplayStore = create<ReplayState>()((set) => ({
   active: false,
   playing: false,
-  speed: 1,
+  speed: 10,
   elapsedMs: 0,
   totalMs: 0,
 
-  start: (totalMs) =>
-    set({ active: true, playing: true, speed: 1, elapsedMs: 0, totalMs }),
-
-  stop: () =>
-    set({ active: false, playing: false, elapsedMs: 0 }),
-
-  play: () => set({ playing: true }),
-
-  pause: () => set({ playing: false }),
-
+  start: (totalMs, fromMs = 0) => set({ active: true, playing: true, elapsedMs: fromMs, totalMs }),
+  exit: () => set({ active: false, playing: false, elapsedMs: 0, totalMs: 0 }),
+  togglePlaying: () =>
+    set((s) =>
+      // Playing again from the end restarts the race
+      s.elapsedMs >= s.totalMs ? { playing: true, elapsedMs: 0 } : { playing: !s.playing },
+    ),
   setSpeed: (speed) => set({ speed }),
-
-  setElapsed: (ms) => set({ elapsedMs: Math.max(0, Math.min(ms, get().totalMs)) }),
-
-  tick: (deltaMs) => {
-    const { playing, speed, elapsedMs, totalMs } = get();
-    if (!playing) return;
-    const next = elapsedMs + deltaMs * speed;
-    if (next >= totalMs) {
-      set({ elapsedMs: totalMs, playing: false });
-    } else {
-      set({ elapsedMs: next });
-    }
-  },
+  seek: (ms) => set((s) => ({ elapsedMs: Math.max(0, Math.min(ms, s.totalMs)) })),
+  tick: (deltaMs) =>
+    set((s) => {
+      if (!s.playing) return s;
+      const elapsedMs = Math.min(s.totalMs, s.elapsedMs + deltaMs * s.speed);
+      return { elapsedMs, playing: elapsedMs < s.totalMs };
+    }),
 }));
