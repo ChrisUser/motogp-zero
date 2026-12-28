@@ -5,6 +5,7 @@ import { fetchStandings } from "@/lib/api";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useUiStore } from "@/stores/uiStore";
 import type { GroupStanding } from "@/types/motogp";
+import { TableSkeleton } from "./Skeleton";
 import { SpoilerGuard } from "./SpoilerGuard";
 import { Empty, Tabs } from "./ui";
 
@@ -34,7 +35,7 @@ function GroupTable({ kind }: { kind: "team" | "constructor" }) {
     };
   }, [key, seasonId, categoryId, kind]);
 
-  if (result?.key !== key) return <Empty>Loading standings…</Empty>;
+  if (result?.key !== key) return <TableSkeleton label="Loading standings" />;
   if (result.rows.length === 0) return <Empty>Standings are not available.</Empty>;
   const leader = result.rows[0].points;
   return (
@@ -65,7 +66,7 @@ function RiderTable() {
   const standings = useSessionStore((s) => s.standings);
   const classification = useSessionStore((s) => s.data?.classification);
   const { selectedRider, selectRider } = useUiStore();
-  if (!standings) return <Empty>Loading standings…</Empty>;
+  if (!standings) return <TableSkeleton label="Loading standings" />;
   if (standings.length === 0) return <Empty>Standings are not available.</Empty>;
   const numberOf = new Map(classification?.map((e) => [e.rider.id, e.rider.number]));
   return (

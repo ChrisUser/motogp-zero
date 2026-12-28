@@ -9,6 +9,7 @@ import { formatClock } from "@/lib/time";
 import { useReplayStore } from "@/stores/replayStore";
 import { useSessionStore } from "@/stores/sessionStore";
 import { Icon } from "./icons";
+import { ReplayBarSkeleton } from "./Skeleton";
 
 export function ReplayBar() {
   const model = useSessionStore((s) => s.data?.model);
@@ -20,9 +21,7 @@ export function ReplayBar() {
   if (live || classified === 0) return null;
 
   if (!model) {
-    return lapsStatus === "loading" ? (
-      <p className="border-t border-border-subtle px-3 py-3 text-xs text-text-secondary">Loading replay…</p>
-    ) : null;
+    return lapsStatus === "loading" ? <ReplayBarSkeleton /> : null;
   }
 
   // Before the replay starts the scrubber already works: dragging it starts one

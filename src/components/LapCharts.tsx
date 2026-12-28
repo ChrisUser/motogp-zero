@@ -7,6 +7,7 @@ import { lapChart, lapEndOf, leaderLapAt } from "@/lib/replay";
 import type { RecordedLap } from "@/lib/laps";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useUiStore } from "@/stores/uiStore";
+import { ChartSkeleton } from "./Skeleton";
 import { Empty } from "./ui";
 
 const HEIGHT_FALLBACK = 200;
@@ -179,7 +180,8 @@ export function PositionChart({ timing }: { timing: Timing }) {
     return new Map(data.entries.map((e) => [e.number, [e.grid, e.position]]));
   }, [data]);
   if (!data?.model || !chart || !first) {
-    return <Empty>{data?.lapsStatus === "loading" ? "Loading laps…" : "The lap chart starts when the first lap has been recorded."}</Empty>;
+    if (data?.lapsStatus === "loading") return <ChartSkeleton label="Loading the lap chart" />;
+    return <Empty>The lap chart starts when the first lap has been recorded.</Empty>;
   }
   const byLap = data.laps.size > 0;
 
@@ -288,7 +290,8 @@ export function LapTimeChart({ timing }: { timing: Timing }) {
   const time = useReplayTime();
   const { first, second } = useComparison(timing);
   if (!data || data.laps.size === 0 || !first) {
-    return <Empty>{data?.lapsStatus === "loading" ? "Loading laps…" : "No laps were recorded for this session."}</Empty>;
+    if (data?.lapsStatus === "loading") return <ChartSkeleton label="Loading lap times" />;
+    return <Empty>No laps were recorded for this session.</Empty>;
   }
 
   const elapsedLaps = (number: number) => {

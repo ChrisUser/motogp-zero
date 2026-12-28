@@ -4,6 +4,8 @@ import type {
 } from "@/types/motogp";
 import type { Recording } from "./laps";
 
+import type { Gaps } from "./season";
+
 export class ApiError extends Error {
   constructor(public status: number) {
     super(`Request failed (${status})`);
@@ -27,6 +29,8 @@ export const fetchCategories = (seasonId: string) =>
 
 export const fetchSessions = (eventId: string, categoryId: string) =>
   motogp<Session[]>(`results/sessions?eventUuid=${eventId}&categoryUuid=${categoryId}`);
+
+export const fetchGaps = (seasonId: string, categoryId: string) => get<Gaps>(`/api/gaps/${seasonId}/${categoryId}`);
 
 export const fetchSession = (id: string) => motogp<SessionDetail>(`results/sessions/${id}`);
 

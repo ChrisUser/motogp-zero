@@ -6,6 +6,7 @@ services:
     environment:
       # "off" to stop recording live sessions
       - RECORD_LIVE=${RECORD_LIVE:-on}
+      - DNS_FALLBACK=${DNS_FALLBACK:-on}
       - MOTOGP_API_BASE_URL=${MOTOGP_API_BASE_URL:-https://api.motogp.pulselive.com/motogp/v1}
     restart: unless-stopped
     read_only: true

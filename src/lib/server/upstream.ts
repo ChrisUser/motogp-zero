@@ -82,7 +82,7 @@ export class TtlCache<T> {
   }
 }
 
-const jsonCache = new TtlCache<unknown>(300);
+const jsonCache = new TtlCache<unknown>(800);
 export const LIVE_PATH = "timing-gateway/livetiming-lite";
 
 export function fetchUpstreamJson(version: "v1" | "v2", path: string, ttl: number): Promise<unknown> {

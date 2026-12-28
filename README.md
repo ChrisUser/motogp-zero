@@ -39,6 +39,7 @@ Open [http://localhost:3001](http://localhost:3001). With Docker: `docker compos
 |----------|---------|--|
 | `MOTOGP_API_BASE_URL` | the public MotoGP API | Must end in `/v1` |
 | `RECORD_LIVE` | on | `off` disables the recorder |
+| `DNS_FALLBACK` | on | When the system cannot resolve the data services, the server asks an encrypted public resolver (Cloudflare, then Google) for those few host names. `off` disables it |
 | `DATA_DIR` | `./data` | Where recorded laps are kept, one small JSON file per session |
 
 Docker Compose keeps recordings in the `laps` volume.

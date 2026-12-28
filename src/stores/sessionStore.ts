@@ -211,7 +211,9 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         if (!event) continue;
         const category = preferredCategory(await fetchCategories(season.id));
         if (!category) continue;
-        const race = (await fetchSessions(event.id, category.id)).find((s) => s.type === "RAC");
+        const sessions = (await fetchSessions(event.id, category.id)).filter((s) => s.status !== "CANCELLED");
+        // A cancelled race leaves the sprint as the latest one run
+        const race = sessions.find((s) => s.type === "RAC") ?? sessions.find((s) => s.type === "SPR");
         if (token !== loadToken) return;
         if (race) return get().load(race.id);
       }

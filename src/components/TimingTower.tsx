@@ -120,13 +120,3 @@ export function TimingTower({ timing }: { timing: Timing }) {
     </section>
   );
 }
-
-export function TimingSkeleton() {
-  return (
-    <div aria-hidden="true" className="animate-pulse space-y-2 p-2 pt-11">
-      {Array.from({ length: 20 }, (_, i) => (
-        <div key={i} className="h-7 rounded bg-surface" />
-      ))}
-    </div>
-  );
-}

@@ -7,6 +7,7 @@ import { useReplayStore } from "@/stores/replayStore";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useUiStore } from "@/stores/uiStore";
 import { Icon, type IconName } from "./icons";
+import { ListSkeleton } from "./Skeleton";
 import { Empty } from "./ui";
 
 const ICONS: Record<RaceEvent["type"], IconName> = {
@@ -31,7 +32,7 @@ export function RaceStory() {
   const time = useReplayTime();
   const { start, seek } = useReplayStore();
   const selectRider = useUiStore((s) => s.selectRider);
-  if (!data?.model) return <Empty>Loading laps…</Empty>;
+  if (!data?.model) return <ListSkeleton label="Loading key moments" />;
 
   const totalMs = data.model.totalMs;
   const events = data.events.filter((e) => time === null || e.timeMs <= time);

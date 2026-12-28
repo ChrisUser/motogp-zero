@@ -18,7 +18,8 @@ import { SessionPicker } from "./SessionPicker";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { SpoilerGuard } from "./SpoilerGuard";
 import { Standings } from "./Standings";
-import { TimingSkeleton, TimingTower } from "./TimingTower";
+import { DashboardSkeleton } from "./Skeleton";
+import { TimingTower } from "./TimingTower";
 import { TrackMap } from "./TrackMap";
 import { Tabs } from "./ui";
 
@@ -175,10 +176,7 @@ export function Dashboard() {
       {status === "error" ? (
         <Problem message={error ?? "Something went wrong."} />
       ) : status !== "ready" ? (
-        <main className="min-h-0 flex-1 overflow-hidden lg:w-[25.5rem]">
-          <p role="status" className="absolute px-3 py-2 text-xs text-text-secondary">Loading session…</p>
-          <TimingSkeleton />
-        </main>
+        <DashboardSkeleton />
       ) : wide ? (
         <Wide timing={timing} />
       ) : (

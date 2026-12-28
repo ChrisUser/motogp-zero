@@ -3,6 +3,7 @@ import type { Category, LiveHead, Session, SessionDetail } from "@/types/motogp"
 const LABELS: Record<string, string> = {
   FP: "Practice",
   PR: "Practice",
+  P: "Practice",
   Q: "Qualifying",
   SPR: "Sprint",
   WUP: "Warm-up",

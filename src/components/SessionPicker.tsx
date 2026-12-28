@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fetchCategories, fetchEvents, fetchSeasons, fetchSessions } from "@/lib/api";
+import { fetchCategories, fetchEvents, fetchGaps, fetchSeasons, fetchSessions } from "@/lib/api";
 import { MIN_SEASON_YEAR } from "@/lib/constants";
+import { isCancelled, latestEvent, seasonChoice } from "@/lib/season";
 import { categoryName, preferredCategory, sentenceCase, sessionLabel } from "@/lib/session";
 import { formatDate } from "@/lib/time";
 import { useSessionStore } from "@/stores/sessionStore";
 import { useUiStore } from "@/stores/uiStore";
 import type { Category, GrandPrix, Season, Session } from "@/types/motogp";
+import { ListSkeleton } from "./Skeleton";
 import { Dialog, Empty } from "./ui";
 
 /** Loads whenever `key` changes; ignores answers that arrive too late */
@@ -38,19 +40,18 @@ function useLoad<T>(key: string | null, load: () => Promise<T>) {
   };
 }
 
-function Loading() {
-  return (
-    <div role="status" aria-label="Loading" className="animate-pulse space-y-2 p-3">
-      {Array.from({ length: 6 }, (_, i) => <div key={i} className="h-11 rounded bg-surface-elevated" />)}
-    </div>
-  );
-}
+const RETRY_MS = 6_000;
 
 function Failed({ retry }: { retry: () => void }) {
+  // Outages are usually short: keep trying while the message is on screen
+  useEffect(() => {
+    const timer = setTimeout(retry, RETRY_MS);
+    return () => clearTimeout(timer);
+  });
   return (
     <div className="p-6 text-center text-sm">
-      <p className="mb-3 text-text-secondary">MotoGP data is unreachable.</p>
-      <button type="button" onClick={retry} className="h-9 rounded bg-surface-elevated px-4 font-semibold hover:bg-border-subtle">Try again</button>
+      <p className="mb-3 text-text-secondary">MotoGP data is unreachable. Trying again shortly.</p>
+      <button type="button" onClick={retry} className="h-9 rounded bg-surface-elevated px-4 font-semibold hover:bg-border-subtle">Try now</button>
     </div>
   );
 }
@@ -67,21 +68,26 @@ export function SessionPicker() {
   const [showTests, setShowTests] = useState(open?.event.test ?? false);
 
   const seasons = useLoad("seasons", async () =>
-    (await fetchSeasons()).filter((s: Season) => s.year >= MIN_SEASON_YEAR).sort((a, b) => b.year - a.year),
+    seasonChoice((await fetchSeasons()).filter((s: Season) => s.year >= MIN_SEASON_YEAR), fetchEvents),
   );
-  const year = yearChoice ?? (open ? Number(open.event.season) : seasons.value?.[0]?.year);
-  const season = seasons.value?.find((s) => s.year === year);
+  const year = yearChoice ?? (open ? Number(open.event.season) : seasons.value?.initial?.year);
+  const season = seasons.value?.seasons.find((s) => s.year === year);
 
   const calendar = useLoad(season?.id ?? null, async () => {
     const [events, categories] = await Promise.all([fetchEvents(season!.id), fetchCategories(season!.id)]);
     return { events: events.sort((a, b) => a.date_start.localeCompare(b.date_start)), categories };
   });
-  const events = calendar.value?.events ?? [];
-  const event = events.find((e) => e.id === (eventChoice?.id ?? open?.event.id)) ?? null;
   const categories = calendar.value?.categories ?? [];
   const category: Category | undefined =
     categories.find((c) => categoryName(c.name) === categoryChoice) ?? preferredCategory(categories);
 
+  // Optional: without it every event stays listed, and empty ones say so when opened
+  const gaps = useLoad(season && category ? `gaps/${season.id}/${category.id}` : null, () => fetchGaps(season!.id, category!.id)).value;
+  const all = calendar.value?.events ?? [];
+  const events = all.filter((e) => gaps?.[e.id] !== "absent");
+  const hidden = all.filter((e) => e.test === showTests && gaps?.[e.id] === "absent").length;
+  const event = events.find((e) => e.id === (eventChoice?.id ?? open?.event.id))
+    ?? (showTests ? null : (latestEvent(events) ?? null));
   const sessions = useLoad(event && category ? `${event.id}/${category.id}` : null, () => fetchSessions(event!.id, category!.id));
 
   const visible = events.filter((e) => e.test === showTests);
@@ -101,7 +107,10 @@ export function SessionPicker() {
             disabled={!seasons.value}
             className="h-9 rounded border border-border-subtle bg-surface-elevated px-2 font-semibold"
           >
-            {seasons.value?.map((s) => <option key={s.id} value={s.year}>{s.year}</option>)}
+            {seasons.value?.seasons.map((s) => {
+              const soon = seasons.value!.upcoming.has(s.year);
+              return <option key={s.id} value={s.year} disabled={soon}>{soon ? `${s.year}, coming soon` : s.year}</option>;
+            })}
           </select>
         </label>
         <div role="group" aria-label="Category" className="flex">
@@ -130,7 +139,7 @@ export function SessionPicker() {
           {seasons.failed || calendar.failed ? (
             <Failed retry={seasons.failed ? seasons.retry : calendar.retry} />
           ) : !calendar.value ? (
-            <Loading />
+            <ListSkeleton label="Loading the calendar" />
           ) : visible.length === 0 ? (
             <Empty>{showTests ? "No tests listed for this season." : "The calendar for this season is not out yet. Pick an earlier season."}</Empty>
           ) : (
@@ -153,30 +162,38 @@ export function SessionPicker() {
                       <span className="shrink-0 text-right text-xs text-text-secondary">
                         {formatDate(e.date_end)}
                         {upcoming && <span className="block">Upcoming</span>}
+                        {gaps?.[e.id] === "race-cancelled" && <span className="block text-warning">Race cancelled</span>}
                       </span>
                     </button>
                   </li>
                 );
               })}
+              {hidden > 0 && (
+                <li className="border-t border-border-subtle px-3 py-3 text-xs text-text-secondary">
+                  {hidden} {hidden === 1 ? "event" : "events"} without {category && categoryName(category.name)} sessions not shown.
+                </li>
+              )}
             </ul>
           )}
         </div>
         <div className="max-h-[36dvh] overflow-y-auto sm:max-h-none">
-          {!event ? (
+          {!event && !calendar.value ? (
+            calendar.failed || seasons.failed ? null : <ListSkeleton label="Loading sessions" />
+          ) : !event ? (
             <Empty>Pick a Grand Prix to see its sessions.</Empty>
           ) : sessions.failed ? (
             <Failed retry={sessions.retry} />
           ) : !sessions.value ? (
-            <Loading />
+            <ListSkeleton label="Loading sessions" />
           ) : sessions.value.length === 0 ? (
             <Empty>No {category && categoryName(category.name)} sessions at this event.</Empty>
           ) : (
             <ul>
               {[...sessions.value].reverse().map((s) => (
                 <li key={s.id}>
-                  <button type="button" onClick={() => choose(s)} aria-current={s.id === open?.id} className={`${item} ${s.id === open?.id ? "bg-surface-elevated" : "hover:bg-background"}`}>
+                  <button type="button" disabled={isCancelled(s)} onClick={() => choose(s)} aria-current={s.id === open?.id} className={`${item} ${s.id === open?.id ? "bg-surface-elevated" : "enabled:hover:bg-background"}`}>
                     <span className="font-medium">{sessionLabel(s)}</span>
-                    <span className="text-xs text-text-secondary">{s.condition?.track ? `${s.condition.track}, ${s.condition.air}` : ""}</span>
+                    <span className="text-xs text-text-secondary">{isCancelled(s) ? "Cancelled" : [s.condition?.track, /\d/.test(s.condition?.air ?? "") && s.condition?.air].filter(Boolean).join(", ")}</span>
                   </button>
                 </li>
               ))}
